@@ -53,7 +53,21 @@ export const defaultSettings = Object.freeze({
 export function appHasPeriodicNotesPluginLoaded(): boolean {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const periodicNotes = (<any>window.app).plugins.getPlugin("periodic-notes");
-  return periodicNotes && periodicNotes.settings?.weekly?.enabled;
+  if (!periodicNotes) {
+    return false;
+  }
+
+  // Periodic Notes >= 1.0.0 stores its config in calendar sets
+  const calendarSetManager = periodicNotes.calendarSetManager;
+  if (typeof calendarSetManager?.getActiveConfig === "function") {
+    try {
+      return !!calendarSetManager.getActiveConfig("week")?.enabled;
+    } catch (err) {
+      // No active calendar set
+      return false;
+    }
+  }
+  return !!periodicNotes.settings?.weekly?.enabled;
 }
 
 export class CalendarSettingsTab extends PluginSettingTab {

@@ -1,16 +1,81 @@
 diff --git a/node_modules/obsidian-daily-notes-interface/dist/main.js b/node_modules/obsidian-daily-notes-interface/dist/main.js
-index 5c130dc..80534a1 100644
+index 5c130dc..88a9a50 100644
 --- a/node_modules/obsidian-daily-notes-interface/dist/main.js
 +++ b/node_modules/obsidian-daily-notes-interface/dist/main.js
-@@ -15,6 +15,7 @@ function shouldUsePeriodicNotesSettings(periodicity) {
+@@ -10,11 +10,58 @@ const DEFAULT_MONTHLY_NOTE_FORMAT = "YYYY-MM";
+ const DEFAULT_QUARTERLY_NOTE_FORMAT = "YYYY-[Q]Q";
+ const DEFAULT_YEARLY_NOTE_FORMAT = "YYYY";
+ 
+-function shouldUsePeriodicNotesSettings(periodicity) {
++const PERIODIC_NOTES_GRANULARITIES = {
++    daily: "day",
++    weekly: "week",
++    monthly: "month",
++    quarterly: "quarter",
++    yearly: "year",
++};
++
++/**
++ * Read the config of the `periodic-notes` plugin for the given periodicity.
++ * Supports both the legacy settings (`settings.daily`, ...) and the
++ * calendar sets introduced in 1.0.0, where `settings` is a svelte store.
++ */
++function getPeriodicNotesConfig(periodicity) {
+     // eslint-disable-next-line @typescript-eslint/no-explicit-any
      const periodicNotes = window.app.plugins.getPlugin("periodic-notes");
-     return periodicNotes && periodicNotes.settings?.[periodicity]?.enabled;
+-    return periodicNotes && periodicNotes.settings?.[periodicity]?.enabled;
++    if (!periodicNotes) {
++        return null;
++    }
++    const calendarSetManager = periodicNotes.calendarSetManager;
++    if (typeof calendarSetManager?.getActiveConfig === "function") {
++        try {
++            const config = calendarSetManager.getActiveConfig(PERIODIC_NOTES_GRANULARITIES[periodicity]);
++            return config
++                ? {
++                    enabled: !!config.enabled,
++                    format: config.format,
++                    folder: config.folder,
++                    template: config.templatePath,
++                }
++                : null;
++        }
++        catch (err) {
++            // No active calendar set
++            return null;
++        }
++    }
++    const settings = periodicNotes.settings?.[periodicity];
++    return settings
++        ? {
++            enabled: !!settings.enabled,
++            format: settings.format,
++            folder: settings.folder,
++            template: settings.template,
++        }
++        : null;
  }
++
++function shouldUsePeriodicNotesSettings(periodicity) {
++    return !!getPeriodicNotesConfig(periodicity)?.enabled;
++}
 +
  /**
   * Read the user settings for the `daily-notes` plugin
   * to keep behavior of creating a new note in-sync.
-@@ -42,6 +43,7 @@ function getDailyNoteSettings() {
+@@ -22,9 +69,9 @@ function shouldUsePeriodicNotesSettings(periodicity) {
+ function getDailyNoteSettings() {
+     try {
+         // eslint-disable-next-line @typescript-eslint/no-explicit-any
+-        const { internalPlugins, plugins } = window.app;
++        const { internalPlugins } = window.app;
+         if (shouldUsePeriodicNotesSettings("daily")) {
+-            const { format, folder, template } = plugins.getPlugin("periodic-notes")?.settings?.daily || {};
++            const { format, folder, template } = getPeriodicNotesConfig("daily") || {};
+             return {
+                 format: format || DEFAULT_DAILY_NOTE_FORMAT,
+                 folder: folder?.trim() || "",
+@@ -42,6 +89,7 @@ function getDailyNoteSettings() {
          console.info("No custom daily note settings found!", err);
      }
  }
@@ -18,7 +83,18 @@ index 5c130dc..80534a1 100644
  /**
   * Read the user settings for the `weekly-notes` plugin
   * to keep behavior of creating a new note in-sync.
-@@ -70,6 +72,7 @@ function getWeeklyNoteSettings() {
+@@ -51,8 +99,8 @@ function getWeeklyNoteSettings() {
+         // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         const pluginManager = window.app.plugins;
+         const calendarSettings = pluginManager.getPlugin("calendar")?.options;
+-        const periodicNotesSettings = pluginManager.getPlugin("periodic-notes")?.settings?.weekly;
+-        if (shouldUsePeriodicNotesSettings("weekly")) {
++        const periodicNotesSettings = getPeriodicNotesConfig("weekly");
++        if (periodicNotesSettings?.enabled) {
+             return {
+                 format: periodicNotesSettings.format || DEFAULT_WEEKLY_NOTE_FORMAT,
+                 folder: periodicNotesSettings.folder?.trim() || "",
+@@ -70,16 +118,15 @@ function getWeeklyNoteSettings() {
          console.info("No custom weekly note settings found!", err);
      }
  }
@@ -26,7 +102,18 @@ index 5c130dc..80534a1 100644
  /**
   * Read the user settings for the `periodic-notes` plugin
   * to keep behavior of creating a new note in-sync.
-@@ -91,6 +94,7 @@ function getMonthlyNoteSettings() {
+  */
+ function getMonthlyNoteSettings() {
+-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+-    const pluginManager = window.app.plugins;
+     try {
+         const settings = (shouldUsePeriodicNotesSettings("monthly") &&
+-            pluginManager.getPlugin("periodic-notes")?.settings?.monthly) ||
++            getPeriodicNotesConfig("monthly")) ||
+             {};
+         return {
+             format: settings.format || DEFAULT_MONTHLY_NOTE_FORMAT,
+@@ -91,16 +138,15 @@ function getMonthlyNoteSettings() {
          console.info("No custom monthly note settings found!", err);
      }
  }
@@ -34,7 +121,18 @@ index 5c130dc..80534a1 100644
  /**
   * Read the user settings for the `periodic-notes` plugin
   * to keep behavior of creating a new note in-sync.
-@@ -112,6 +116,7 @@ function getQuarterlyNoteSettings() {
+  */
+ function getQuarterlyNoteSettings() {
+-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+-    const pluginManager = window.app.plugins;
+     try {
+         const settings = (shouldUsePeriodicNotesSettings("quarterly") &&
+-            pluginManager.getPlugin("periodic-notes")?.settings?.quarterly) ||
++            getPeriodicNotesConfig("quarterly")) ||
+             {};
+         return {
+             format: settings.format || DEFAULT_QUARTERLY_NOTE_FORMAT,
+@@ -112,16 +158,15 @@ function getQuarterlyNoteSettings() {
          console.info("No custom quarterly note settings found!", err);
      }
  }
@@ -42,7 +140,18 @@ index 5c130dc..80534a1 100644
  /**
   * Read the user settings for the `periodic-notes` plugin
   * to keep behavior of creating a new note in-sync.
-@@ -147,24 +152,23 @@ function join(...partSegments) {
+  */
+ function getYearlyNoteSettings() {
+-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+-    const pluginManager = window.app.plugins;
+     try {
+         const settings = (shouldUsePeriodicNotesSettings("yearly") &&
+-            pluginManager.getPlugin("periodic-notes")?.settings?.yearly) ||
++            getPeriodicNotesConfig("yearly")) ||
+             {};
+         return {
+             format: settings.format || DEFAULT_YEARLY_NOTE_FORMAT,
+@@ -147,24 +192,23 @@ function join(...partSegments) {
          const part = parts[i];
          // Remove leading and trailing slashes
          // Also remove "." segments
@@ -72,7 +181,7 @@ index 5c130dc..80534a1 100644
  async function ensureFolderExists(path) {
      const dirs = path.replace(/\\/g, "/").split("/");
      dirs.pop(); // remove basename
-@@ -175,6 +179,7 @@ async function ensureFolderExists(path) {
+@@ -175,6 +219,7 @@ async function ensureFolderExists(path) {
          }
      }
  }
@@ -80,7 +189,7 @@ index 5c130dc..80534a1 100644
  async function getNotePath(directory, filename) {
      if (!filename.endsWith(".md")) {
          filename += ".md";
-@@ -183,6 +188,7 @@ async function getNotePath(directory, filename) {
+@@ -183,6 +228,7 @@ async function getNotePath(directory, filename) {
      await ensureFolderExists(path);
      return path;
  }
@@ -88,7 +197,7 @@ index 5c130dc..80534a1 100644
  async function getTemplateInfo(template) {
      const { metadataCache, vault } = window.app;
      const templatePath = obsidian.normalizePath(template);
-@@ -211,9 +217,11 @@ function getDateUID(date, granularity = "day") {
+@@ -211,9 +257,11 @@ function getDateUID(date, granularity = "day") {
      const ts = date.clone().startOf(granularity).format();
      return `${granularity}-${ts}`;
  }
@@ -100,7 +209,7 @@ index 5c130dc..80534a1 100644
  /**
   * XXX: When parsing dates that contain both week numbers and months,
   * Moment choses to ignore the week numbers. For the week dateUID, we
-@@ -222,17 +230,22 @@ function removeEscapedCharacters(format) {
+@@ -222,17 +270,22 @@ function removeEscapedCharacters(format) {
  function isFormatAmbiguous(format, granularity) {
      if (granularity === "week") {
          const cleanFormat = removeEscapedCharacters(format);
@@ -125,7 +234,7 @@ index 5c130dc..80534a1 100644
  function getDateFromFilename(filename, granularity) {
      const getSettings = {
          day: getDailyNoteSettings,
-@@ -250,17 +263,20 @@ function getDateFromFilename(filename, granularity) {
+@@ -250,17 +303,20 @@ function getDateFromFilename(filename, granularity) {
          if (granularity === "week") {
              const cleanFormat = removeEscapedCharacters(format);
              if (/w{1,2}/i.test(cleanFormat)) {
@@ -151,7 +260,7 @@ index 5c130dc..80534a1 100644
  /**
   * This function mimics the behavior of the daily-notes plugin
   * so it will replace {{date}}, {{title}}, and {{time}} with the
-@@ -277,27 +293,39 @@ async function createDailyNote(date) {
+@@ -277,27 +333,39 @@ async function createDailyNote(date) {
      const filename = date.format(format);
      const normalizedPath = await getNotePath(folder, filename);
      try {
@@ -212,7 +321,7 @@ index 5c130dc..80534a1 100644
          // eslint-disable-next-line @typescript-eslint/no-explicit-any
          app.foldManager.save(createdFile, IFoldInfo);
          return createdFile;
-@@ -307,16 +335,20 @@ async function createDailyNote(date) {
+@@ -307,16 +375,20 @@ async function createDailyNote(date) {
          new obsidian.Notice("Unable to create new file.");
      }
  }
@@ -234,7 +343,7 @@ index 5c130dc..80534a1 100644
      if (!dailyNotesFolder) {
          throw new DailyNotesFolderMissingError("Failed to find daily notes folder");
      }
-@@ -333,8 +365,8 @@ function getAllDailyNotes() {
+@@ -333,8 +405,8 @@ function getAllDailyNotes() {
      return dailyNotes;
  }
  
@@ -245,7 +354,7 @@ index 5c130dc..80534a1 100644
  function getDaysOfWeek() {
      const { moment } = window;
      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-@@ -354,9 +386,11 @@ function getDaysOfWeek() {
+@@ -354,9 +426,11 @@ function getDaysOfWeek() {
      }
      return daysOfWeek;
  }
@@ -257,7 +366,7 @@ index 5c130dc..80534a1 100644
  async function createWeeklyNote(date) {
      const { vault } = window.app;
      const { template, format, folder } = getWeeklyNoteSettings();
-@@ -364,28 +398,37 @@ async function createWeeklyNote(date) {
+@@ -364,28 +438,37 @@ async function createWeeklyNote(date) {
      const filename = date.format(format);
      const normalizedPath = await getNotePath(folder, filename);
      try {
@@ -317,7 +426,7 @@ index 5c130dc..80534a1 100644
          // eslint-disable-next-line @typescript-eslint/no-explicit-any
          window.app.foldManager.save(createdFile, IFoldInfo);
          return createdFile;
-@@ -395,9 +438,11 @@ async function createWeeklyNote(date) {
+@@ -395,9 +478,11 @@ async function createWeeklyNote(date) {
          new obsidian.Notice("Unable to create new file.");
      }
  }
@@ -329,7 +438,7 @@ index 5c130dc..80534a1 100644
  function getAllWeeklyNotes() {
      const weeklyNotes = {};
      if (!appHasWeeklyNotesPluginLoaded()) {
-@@ -405,7 +450,9 @@ function getAllWeeklyNotes() {
+@@ -405,7 +490,9 @@ function getAllWeeklyNotes() {
      }
      const { vault } = window.app;
      const { folder } = getWeeklyNoteSettings();
@@ -340,7 +449,7 @@ index 5c130dc..80534a1 100644
      if (!weeklyNotesFolder) {
          throw new WeeklyNotesFolderMissingError("Failed to find weekly notes folder");
      }
-@@ -421,8 +468,8 @@ function getAllWeeklyNotes() {
+@@ -421,8 +508,8 @@ function getAllWeeklyNotes() {
      return weeklyNotes;
  }
  
@@ -351,7 +460,7 @@ index 5c130dc..80534a1 100644
  /**
   * This function mimics the behavior of the daily-notes plugin
   * so it will replace {{date}}, {{title}}, and {{time}} with the
-@@ -437,25 +484,31 @@ async function createMonthlyNote(date) {
+@@ -437,25 +524,31 @@ async function createMonthlyNote(date) {
      const filename = date.format(format);
      const normalizedPath = await getNotePath(folder, filename);
      try {
@@ -402,7 +511,7 @@ index 5c130dc..80534a1 100644
          // eslint-disable-next-line @typescript-eslint/no-explicit-any
          window.app.foldManager.save(createdFile, IFoldInfo);
          return createdFile;
-@@ -465,9 +518,11 @@ async function createMonthlyNote(date) {
+@@ -465,9 +558,11 @@ async function createMonthlyNote(date) {
          new obsidian.Notice("Unable to create new file.");
      }
  }
@@ -414,7 +523,7 @@ index 5c130dc..80534a1 100644
  function getAllMonthlyNotes() {
      const monthlyNotes = {};
      if (!appHasMonthlyNotesPluginLoaded()) {
-@@ -475,7 +530,9 @@ function getAllMonthlyNotes() {
+@@ -475,7 +570,9 @@ function getAllMonthlyNotes() {
      }
      const { vault } = window.app;
      const { folder } = getMonthlyNoteSettings();
@@ -425,7 +534,7 @@ index 5c130dc..80534a1 100644
      if (!monthlyNotesFolder) {
          throw new MonthlyNotesFolderMissingError("Failed to find monthly notes folder");
      }
-@@ -491,8 +548,8 @@ function getAllMonthlyNotes() {
+@@ -491,8 +588,8 @@ function getAllMonthlyNotes() {
      return monthlyNotes;
  }
  
@@ -436,7 +545,7 @@ index 5c130dc..80534a1 100644
  /**
   * This function mimics the behavior of the daily-notes plugin
   * so it will replace {{date}}, {{title}}, and {{time}} with the
-@@ -507,25 +564,31 @@ async function createQuarterlyNote(date) {
+@@ -507,25 +604,31 @@ async function createQuarterlyNote(date) {
      const filename = date.format(format);
      const normalizedPath = await getNotePath(folder, filename);
      try {
@@ -487,7 +596,7 @@ index 5c130dc..80534a1 100644
          // eslint-disable-next-line @typescript-eslint/no-explicit-any
          window.app.foldManager.save(createdFile, IFoldInfo);
          return createdFile;
-@@ -535,9 +598,11 @@ async function createQuarterlyNote(date) {
+@@ -535,9 +638,11 @@ async function createQuarterlyNote(date) {
          new obsidian.Notice("Unable to create new file.");
      }
  }
@@ -499,7 +608,7 @@ index 5c130dc..80534a1 100644
  function getAllQuarterlyNotes() {
      const quarterly = {};
      if (!appHasQuarterlyNotesPluginLoaded()) {
-@@ -545,7 +610,9 @@ function getAllQuarterlyNotes() {
+@@ -545,7 +650,9 @@ function getAllQuarterlyNotes() {
      }
      const { vault } = window.app;
      const { folder } = getQuarterlyNoteSettings();
@@ -510,7 +619,7 @@ index 5c130dc..80534a1 100644
      if (!quarterlyFolder) {
          throw new QuarterlyNotesFolderMissingError("Failed to find quarterly notes folder");
      }
-@@ -561,8 +628,8 @@ function getAllQuarterlyNotes() {
+@@ -561,8 +668,8 @@ function getAllQuarterlyNotes() {
      return quarterly;
  }
  
@@ -521,7 +630,7 @@ index 5c130dc..80534a1 100644
  /**
   * This function mimics the behavior of the daily-notes plugin
   * so it will replace {{date}}, {{title}}, and {{time}} with the
-@@ -577,25 +644,31 @@ async function createYearlyNote(date) {
+@@ -577,25 +684,31 @@ async function createYearlyNote(date) {
      const filename = date.format(format);
      const normalizedPath = await getNotePath(folder, filename);
      try {
@@ -572,7 +681,7 @@ index 5c130dc..80534a1 100644
          // eslint-disable-next-line @typescript-eslint/no-explicit-any
          window.app.foldManager.save(createdFile, IFoldInfo);
          return createdFile;
-@@ -605,9 +678,11 @@ async function createYearlyNote(date) {
+@@ -605,9 +718,11 @@ async function createYearlyNote(date) {
          new obsidian.Notice("Unable to create new file.");
      }
  }
@@ -584,7 +693,7 @@ index 5c130dc..80534a1 100644
  function getAllYearlyNotes() {
      const yearlyNotes = {};
      if (!appHasYearlyNotesPluginLoaded()) {
-@@ -615,7 +690,9 @@ function getAllYearlyNotes() {
+@@ -615,7 +730,9 @@ function getAllYearlyNotes() {
      }
      const { vault } = window.app;
      const { folder } = getYearlyNoteSettings();
@@ -595,47 +704,60 @@ index 5c130dc..80534a1 100644
      if (!yearlyNotesFolder) {
          throw new YearlyNotesFolderMissingError("Failed to find yearly notes folder");
      }
-@@ -642,6 +719,7 @@ function appHasDailyNotesPluginLoaded() {
-     const periodicNotes = app.plugins.getPlugin("periodic-notes");
-     return periodicNotes && periodicNotes.settings?.daily?.enabled;
+@@ -638,10 +755,9 @@ function appHasDailyNotesPluginLoaded() {
+     if (dailyNotesPlugin && dailyNotesPlugin.enabled) {
+         return true;
+     }
+-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+-    const periodicNotes = app.plugins.getPlugin("periodic-notes");
+-    return periodicNotes && periodicNotes.settings?.daily?.enabled;
++    return shouldUsePeriodicNotesSettings("daily");
  }
 +
  /**
   * XXX: "Weekly Notes" live in either the Calendar plugin or the periodic-notes plugin.
   * Check both until the weekly notes feature is removed from the Calendar plugin.
-@@ -656,24 +734,31 @@ function appHasWeeklyNotesPluginLoaded() {
-     const periodicNotes = app.plugins.getPlugin("periodic-notes");
-     return periodicNotes && periodicNotes.settings?.weekly?.enabled;
+@@ -652,28 +768,24 @@ function appHasWeeklyNotesPluginLoaded() {
+     if (app.plugins.getPlugin("calendar")) {
+         return true;
+     }
+-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+-    const periodicNotes = app.plugins.getPlugin("periodic-notes");
+-    return periodicNotes && periodicNotes.settings?.weekly?.enabled;
++    return shouldUsePeriodicNotesSettings("weekly");
  }
 +
  function appHasMonthlyNotesPluginLoaded() {
+-    const { app } = window;
+-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+-    const periodicNotes = app.plugins.getPlugin("periodic-notes");
+-    return periodicNotes && periodicNotes.settings?.monthly?.enabled;
 +    return true; // override
-     const { app } = window;
-     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-     const periodicNotes = app.plugins.getPlugin("periodic-notes");
-     return periodicNotes && periodicNotes.settings?.monthly?.enabled;
++    return shouldUsePeriodicNotesSettings("monthly");
  }
 +
  function appHasQuarterlyNotesPluginLoaded() {
+-    const { app } = window;
+-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+-    const periodicNotes = app.plugins.getPlugin("periodic-notes");
+-    return periodicNotes && periodicNotes.settings?.quarterly?.enabled;
 +    return true; // override
-     const { app } = window;
-     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-     const periodicNotes = app.plugins.getPlugin("periodic-notes");
-     return periodicNotes && periodicNotes.settings?.quarterly?.enabled;
++    return shouldUsePeriodicNotesSettings("quarterly");
  }
 +
  function appHasYearlyNotesPluginLoaded() {
+-    const { app } = window;
+-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+-    const periodicNotes = app.plugins.getPlugin("periodic-notes");
+-    return periodicNotes && periodicNotes.settings?.yearly?.enabled;
 +    return true; // override
-     const { app } = window;
-     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-     const periodicNotes = app.plugins.getPlugin("periodic-notes");
-     return periodicNotes && periodicNotes.settings?.yearly?.enabled;
++    return shouldUsePeriodicNotesSettings("yearly");
  }
 +
  function getPeriodicNoteSettings(granularity) {
      const getSettings = {
          day: getDailyNoteSettings,
-@@ -684,6 +769,7 @@ function getPeriodicNoteSettings(granularity) {
+@@ -684,6 +796,7 @@ function getPeriodicNoteSettings(granularity) {
      }[granularity];
      return getSettings();
  }
