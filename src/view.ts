@@ -1,9 +1,10 @@
 import type { Moment } from "moment";
-import { FileView, ItemView, TFile, WorkspaceLeaf } from "obsidian";
+import { FileView, ItemView, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
 import {
   getDailyNote,
   getDailyNoteSettings,
   getDateFromFile,
+  getDateFromPath,
   getMonthlyNote,
   getMonthlyNoteSettings,
   getQuarterlyNote,
@@ -38,13 +39,36 @@ import {
   monthlyNotes,
   quarterlyNotes,
   settings,
-  weeklyNotes, // Added quarterlyNotes
+  weeklyNotes,
   yearlyNotes,
 } from "./ui/stores";
 
+const periods = [
+  ["day", getDailyNoteSettings, dailyNotes],
+  ["week", getWeeklyNoteSettings, weeklyNotes],
+  ["month", getMonthlyNoteSettings, monthlyNotes],
+  ["quarter", getQuarterlyNoteSettings, quarterlyNotes],
+  ["year", getYearlyNoteSettings, yearlyNotes],
+] as const;
+
+function matchesPeriod(
+  [period, config]: typeof periods[number],
+  path: string,
+  isFolder = false
+): boolean {
+  const folder = config()?.folder?.replace(/^\/+|\/+$/g, "");
+  const inside = !folder || path.startsWith(folder + "/");
+  if (isFolder) {
+    return inside || folder === path || folder.startsWith(path + "/");
+  }
+  return inside && !!getDateFromPath(path, period);
+}
+
 export default class CalendarView extends ItemView {
   private calendar: Calendar;
-  private settings: ISettings;
+  private get settings(): ISettings {
+    return get(settings);
+  }
 
   constructor(leaf: WorkspaceLeaf) {
     super(leaf);
@@ -56,8 +80,7 @@ export default class CalendarView extends ItemView {
     this.openOrCreateQuarterlyNote = this.openOrCreateQuarterlyNote.bind(this); // Added binding
 
     this.onNoteSettingsUpdate = this.onNoteSettingsUpdate.bind(this);
-    this.onFileCreated = this.onFileCreated.bind(this);
-    this.onFileDeleted = this.onFileDeleted.bind(this);
+    this.onPathsChanged = this.onPathsChanged.bind(this);
     this.onFileModified = this.onFileModified.bind(this);
     this.onFileOpen = this.onFileOpen.bind(this);
 
@@ -80,20 +103,12 @@ export default class CalendarView extends ItemView {
         this.onNoteSettingsUpdate
       )
     );
-    this.registerEvent(this.app.vault.on("create", this.onFileCreated));
-    this.registerEvent(this.app.vault.on("delete", this.onFileDeleted));
-    this.registerEvent(this.app.vault.on("modify", this.onFileModified));
+    this.registerEvent(this.app.vault.on("create", this.onPathsChanged));
+    this.registerEvent(this.app.vault.on("delete", this.onPathsChanged));
+    this.registerEvent(this.app.vault.on("rename", this.onPathsChanged));
+    // The vault's modify event can run before tags and reviewed are indexed.
+    this.registerEvent(this.app.metadataCache.on("changed", this.onFileModified));
     this.registerEvent(this.app.workspace.on("file-open", this.onFileOpen));
-
-    this.settings = null;
-    settings.subscribe((val) => {
-      this.settings = val;
-
-      // Refresh the calendar if settings change
-      if (this.calendar) {
-        this.calendar.tick();
-      }
-    });
   }
 
   getViewType(): string {
@@ -111,6 +126,7 @@ export default class CalendarView extends ItemView {
   onClose(): Promise<void> {
     if (this.calendar) {
       this.calendar.$destroy();
+      this.calendar = null;
     }
     return Promise.resolve();
   }
@@ -127,6 +143,7 @@ export default class CalendarView extends ItemView {
     ];
     this.app.workspace.trigger(TRIGGER_ON_OPEN, sources);
 
+    this.updateActiveFile();
     this.calendar = new Calendar({
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       target: (this as any).contentEl,
@@ -302,73 +319,36 @@ export default class CalendarView extends ItemView {
   }
 
   private onNoteSettingsUpdate(): void {
-    dailyNotes.reindex();
-    weeklyNotes.reindex();
-    monthlyNotes.reindex();
-    quarterlyNotes.reindex(); // Added line
-    yearlyNotes.reindex();
+    for (const [, , store] of periods) store.reindex();
     this.updateActiveFile();
+    this.calendar?.tick();
   }
 
-  private async onFileDeleted(file: TFile): Promise<void> {
-    if (getDateFromFile(file, "day")) {
-      dailyNotes.reindex();
-      this.updateActiveFile();
-    }
-    if (getDateFromFile(file, "week")) {
-      weeklyNotes.reindex();
-      this.updateActiveFile();
-    }
-    if (getDateFromFile(file, "month")) {
-      monthlyNotes.reindex();
-      this.updateActiveFile();
-    }
-    if (getDateFromFile(file, "quarter")) {
-      // Added block
-      quarterlyNotes.reindex();
-      this.updateActiveFile();
-    }
-    if (getDateFromFile(file, "year")) {
-      yearlyNotes.reindex();
-      this.updateActiveFile();
-    }
-  }
+  private onPathsChanged(file: TAbstractFile, oldPath?: string): void {
+    if (!this.calendar || !this.app.workspace.layoutReady) return;
 
-  private async onFileModified(file: TFile): Promise<void> {
-    const date =
-      getDateFromFile(file, "day") ||
-      getDateFromFile(file, "week") ||
-      getDateFromFile(file, "month") ||
-      getDateFromFile(file, "quarter") || // Added line
-      getDateFromFile(file, "year");
-    if (date && this.calendar) {
+    const isFolder = !(file instanceof TFile);
+    let changed = false;
+    for (const entry of periods) {
+      if (
+        matchesPeriod(entry, file.path, isFolder) ||
+        (oldPath && matchesPeriod(entry, oldPath, isFolder))
+      ) {
+        const [, , store] = entry;
+        store.reindex();
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.updateActiveFile();
       this.calendar.tick();
     }
   }
 
-  private onFileCreated(file: TFile): void {
-    if (this.app.workspace.layoutReady && this.calendar) {
-      if (getDateFromFile(file, "day")) {
-        dailyNotes.reindex();
-        this.calendar.tick();
-      }
-      if (getDateFromFile(file, "week")) {
-        weeklyNotes.reindex();
-        this.calendar.tick();
-      }
-      if (getDateFromFile(file, "month")) {
-        monthlyNotes.reindex();
-        this.calendar.tick();
-      }
-      if (getDateFromFile(file, "quarter")) {
-        // Added block
-        quarterlyNotes.reindex();
-        this.calendar.tick();
-      }
-      if (getDateFromFile(file, "year")) {
-        yearlyNotes.reindex();
-        this.calendar.tick();
-      }
+  private onFileModified(file: TFile): void {
+    if (!this.calendar || !this.app.workspace.layoutReady) return;
+    if (periods.some((entry) => matchesPeriod(entry, file.path))) {
+      this.calendar.tick();
     }
   }
 
@@ -379,24 +359,18 @@ export default class CalendarView extends ItemView {
   }
 
   private updateActiveFile(): void {
-    const { view } = this.app.workspace.activeLeaf;
-
-    let file = null;
-    if (view instanceof FileView) {
-      file = view.file;
-    }
-    activeFile.setFile(file);
-
-    if (this.calendar) {
-      this.calendar.tick();
-    }
+    activeFile.setFile(this.app.workspace.getActiveFile());
   }
 
   public revealActiveNote(): void {
     const { moment } = window;
     const { activeLeaf } = this.app.workspace;
 
-    if (activeLeaf.view instanceof FileView) {
+    if (
+      this.calendar &&
+      activeLeaf?.view instanceof FileView &&
+      activeLeaf.view.file
+    ) {
       let date = getDateFromFile(activeLeaf.view.file, "day");
       if (date) {
         this.calendar.$set({ displayedMonth: date });

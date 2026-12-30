@@ -2,11 +2,10 @@
 
 <script lang="ts">
   import type { Moment } from "moment";
-  import {
-    Calendar as CalendarBase,
-    ICalendarSource,
-    configureGlobalMomentLocale,
-  } from "obsidian-calendar-ui";
+  import type { ICalendarSource } from "obsidian-calendar-ui";
+  // Compile the patched Svelte source, not the prebuilt UI with an empty pending slot.
+  import CalendarBase from "obsidian-calendar-ui/src/components/Calendar.svelte";
+  import { configureGlobalMomentLocale } from "obsidian-calendar-ui/src/localization";
   import { onDestroy } from "svelte";
 
   import type { ISettings } from "src/settings";
@@ -30,7 +29,11 @@
   export let onContextMenuWeek: (date: Moment, event: MouseEvent) => boolean;
 
   export function tick() {
-    today = window.moment();
+    const now = window.moment();
+    if (!now.isSame(today, "month") && displayedMonth.isSame(today, "month")) {
+      displayedMonth = now;
+    }
+    today = now;
   }
 
   function getToday(settings: ISettings) {
@@ -44,16 +47,9 @@
   }
 
   // 1 minute heartbeat to keep `today` reflecting the current day
-  let heartbeat = setInterval(() => {
-    tick();
-
-    const isViewingCurrentMonth = displayedMonth.isSame(today, "day");
-    if (isViewingCurrentMonth) {
-      // if it's midnight on the last day of the month, this will
-      // update the display to show the new month.
-      displayedMonth = today;
-    }
-  }, 1000 * 60);
+  const heartbeat = setInterval(() => {
+    if (!window.moment().isSame(today, "day")) tick();
+  }, 60_000);
 
   onDestroy(() => {
     clearInterval(heartbeat);

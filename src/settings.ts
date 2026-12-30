@@ -82,7 +82,7 @@ export class CalendarSettingsTab extends PluginSettingTab {
     this.containerEl.empty();
 
     if (!appHasDailyNotesPluginLoaded()) {
-      this.containerEl.createDiv("settings-banner", (banner) => {
+      this.containerEl.createDiv("calendar-settings-banner", (banner) => {
         banner.createEl("h3", {
           text: "⚠️ Daily Notes plugin not enabled",
         });

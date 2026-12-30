@@ -10963,3 +10963,35 @@ index 8e1d221..b6e1d47 100644
 +    text-transform: uppercase;
    }
  </style>
+diff --git a/node_modules/obsidian-calendar-ui/src/components/MetadataResolver.svelte b/node_modules/obsidian-calendar-ui/src/components/MetadataResolver.svelte
+--- a/node_modules/obsidian-calendar-ui/src/components/MetadataResolver.svelte
++++ b/node_modules/obsidian-calendar-ui/src/components/MetadataResolver.svelte
+@@ -6,10 +6,18 @@
+-  export let metadata: Promise<IDayMetadata> | null;
+-</script>
+-
+-{#if metadata}
+-  {#await metadata then resolvedMeta}
+-    <slot metadata="{resolvedMeta}" />
+-  {/await}
+-{:else}
+-  <slot metadata="{null}" />
+-{/if}
++  export let metadata: Promise<IDayMetadata> | null;
++
++  // Keep the date mounted during refresh, and ignore superseded reads.
++  let current: IDayMetadata = { dots: [], classes: [] };
++  async function resolve(request: Promise<IDayMetadata> | null) {
++    if (!request) return;
++    try {
++      const result = await request;
++      if (request === metadata) current = result;
++    } catch (error) {
++      if (request === metadata) console.error("[Calendar] Metadata failed", error);
++    }
++  }
++
++  $: resolve(metadata);
++</script>
++
++<slot metadata="{current}" />

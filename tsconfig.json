@@ -2,6 +2,11 @@
   "extends": "@tsconfig/svelte/tsconfig.json",
 
   "include": ["src/**/*"],
+  "files": [
+    "node_modules/obsidian-calendar-ui/src/localization.ts",
+    "node_modules/obsidian-calendar-ui/src/utils.ts",
+    "node_modules/obsidian-calendar-ui/src/metadata.ts"
+  ],
   "exclude": ["node_modules/*"],
   "compilerOptions": {
     "types": ["node", "svelte", "jest"],
