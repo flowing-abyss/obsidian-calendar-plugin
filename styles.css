@@ -17,8 +17,10 @@
 }
 
 #calendar-container .nav {
-  margin-block: 0.55em 0.65em;
+  margin-block: 0.35em 0.3em;
   padding-inline: 0.5em;
+  padding-block-end: 0.6em;
+  border-bottom: 1px solid var(--background-modifier-border);
   justify-content: space-between;
   gap: 0.35em;
   white-space: nowrap;
@@ -36,20 +38,28 @@
 
 #calendar-container .nav .title {
   gap: 0.25em;
-  font-size: 1.3em;
-  line-height: 1.45;
+  font-size: 1.4em;
+  line-height: 1.35;
 }
 
+#calendar-container .nav :is(.month, .year) {
+  color: var(--color-text-title);
+  font-weight: 600;
+}
+
+/* Keep quarters prominent, scaling only when longer labels take more room. */
 #calendar-container .nav .quarters {
+  container-type: inline-size;
+  width: 7.8em;
   align-self: stretch;
-  font-size: 0.82em;
+  font-weight: 600;
 }
 
 #calendar-container .nav .quarter {
   margin: 0;
-  width: 2.15em;
+  width: 1.95em;
   justify-content: center;
-  font-size: inherit;
+  font-size: min(1em, 14cqi);
 }
 
 #calendar-container .nav :is(.month, .year, .quarter) {
@@ -90,7 +100,8 @@
   align-items: center;
   margin: 0;
   padding: 0;
-  letter-spacing: 0.07em;
+  font-size: 0.75em;
+  letter-spacing: 0.055em;
 }
 
 @container (max-width: 18em) {
