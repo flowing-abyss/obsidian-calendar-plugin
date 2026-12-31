@@ -163,21 +163,48 @@
   margin-inline: 0;
 }
 
-/* Use weight as well as colour to distinguish pending reviews. */
+/* Pending notes have a leading edge. Reviewed notes have a check instead. */
 :where(#calendar-container) [data-reviewed="false"] {
   --review-edge: color-mix(in srgb, var(--text-error) 78%, var(--text-muted));
-  --review-width: 2px;
 }
 
 :where(#calendar-container) [data-reviewed="true"] {
   --review-edge: color-mix(in srgb, var(--text-success) 78%, var(--text-muted));
-  --review-width: 1px;
 }
 
 #calendar-container [data-reviewed] {
-  box-shadow:
-    inset var(--review-width) 0 var(--review-edge),
-    inset 0 0 0 1px color-mix(in srgb, var(--review-edge) 20%, transparent);
+  position: relative;
+  --review-ring: inset 0 0 0 1px color-mix(in srgb, var(--review-edge) 20%, transparent);
+  box-shadow: var(--review-ring);
+}
+
+#calendar-container [data-reviewed="false"] {
+  box-shadow: inset 2px 0 var(--review-edge), var(--review-ring);
+}
+
+/* Keep the check clear of the date and the word and task markers. */
+#calendar-container [data-reviewed]::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  top: 2px;
+  right: 2px;
+  width: min(23%, 8px);
+  aspect-ratio: 9 / 7;
+  background-color: var(--review-edge);
+  clip-path: polygon(0 53%, 14% 35%, 37% 68%, 85% 0, 100% 16%, 37% 100%);
+  transform: scale(0);
+}
+
+#calendar-container [data-reviewed="true"]::after {
+  transform: scale(1);
+}
+
+/* Animate only the change from pending to reviewed. */
+@media (prefers-reduced-motion: no-preference) {
+  #calendar-container [data-reviewed="true"]::after {
+    transition: transform 200ms cubic-bezier(0.2, 1.65, 0.45, 1);
+  }
 }
 
 #calendar-container .day.today {
