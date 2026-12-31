@@ -10615,7 +10615,7 @@ index 0000000..1a7bb1a
 +  }
 +}
 diff --git a/node_modules/obsidian-calendar-ui/src/components/Calendar.svelte b/node_modules/obsidian-calendar-ui/src/components/Calendar.svelte
-index 3b2ac01..5f7a2a8 100644
+index 3b2ac01..c356343 100644
 --- a/node_modules/obsidian-calendar-ui/src/components/Calendar.svelte
 +++ b/node_modules/obsidian-calendar-ui/src/components/Calendar.svelte
 @@ -15,23 +15,28 @@
@@ -10650,7 +10650,23 @@ index 3b2ac01..5f7a2a8 100644
    // External sources (All optional)
    export let sources: ICalendarSource[] = [];
    export let selectedId: string;
-@@ -65,15 +70,20 @@
+@@ -49,6 +54,15 @@
+   $: month = getMonth(displayedMonth, localeData);
+   $: daysOfWeek = getDaysOfWeek(today, localeData);
+
++  // Compute boundaries once per column, including split weekends.
++  $: weekends = month[0].days.map(isWeekend);
++  $: columns = weekends.map((weekend, i) => {
++    const classes = weekend ? ["weekend"] : [];
++    if (i > 0 && weekend !== weekends[i - 1]) classes.push("group-start");
++    if (i < weekends.length - 1 && weekend !== weekends[i + 1]) classes.push("group-end");
++    return classes.join(" ");
++  });
++
+   // Exports
+   export function incrementDisplayedMonth() {
+     displayedMonth = displayedMonth.clone().add(1, "month");
+@@ -65,56 +79,80 @@
  
  <div id="calendar-container" class="container" class:is-mobile="{isMobile}">
    <Nav
@@ -10670,14 +10686,22 @@ index 3b2ac01..5f7a2a8 100644
 +    {onClickQuarter}
 +    {resetDisplayedMonth}
    />
-   <table class="calendar">
+-  <table class="calendar">
++  <table class="calendar" class:weeks-right={showWeekNums && showWeekNumsRight}>
      <colgroup>
 -      {#if showWeekNums}
+-        <col />
 +      {#if showWeekNums && !showWeekNumsRight}
-         <col />
++        <col class="week-column" />
        {/if}
-       {#each month[1].days as date}
-@@ -82,39 +92,54 @@
+-      {#each month[1].days as date}
+-        <col class:weekend="{isWeekend(date)}" />
++      {#each weekends as weekend}
++        <col class:weekend />
+       {/each}
++      {#if showWeekNums && showWeekNumsRight}
++        <col class="week-column" />
++      {/if}
      </colgroup>
      <thead>
        <tr>
@@ -10686,8 +10710,10 @@ index 3b2ac01..5f7a2a8 100644
 +        {#if showWeekNums && !showWeekNumsRight}
 +          <th class="week-column">W</th>
          {/if}
-         {#each daysOfWeek as dayOfWeek}
-           <th>{dayOfWeek}</th>
+-        {#each daysOfWeek as dayOfWeek}
+-          <th>{dayOfWeek}</th>
++        {#each daysOfWeek as dayOfWeek, i}
++          <th class={columns[i]}>{dayOfWeek}</th>
          {/each}
 +        {#if showWeekNums && showWeekNumsRight}
 +          <th class="week-column">W</th>
@@ -10710,8 +10736,10 @@ index 3b2ac01..5f7a2a8 100644
 +              gridRight="{!showWeekNumsRight}"
              />
            {/if}
-           {#each week.days as day (day.format())}
+-          {#each week.days as day (day.format())}
++          {#each week.days as day, i (day.format())}
              <Day
++              columnClass={columns[i]}
                date="{day}"
 -              today="{today}"
 -              displayedMonth="{displayedMonth}"
@@ -10740,7 +10768,7 @@ index 3b2ac01..5f7a2a8 100644
        {/each}
      </tbody>
 diff --git a/node_modules/obsidian-calendar-ui/src/components/Nav.svelte b/node_modules/obsidian-calendar-ui/src/components/Nav.svelte
-index c0b8fbb..ce29c13 100644
+index c0b8fbb..0fac274 100644
 --- a/node_modules/obsidian-calendar-ui/src/components/Nav.svelte
 +++ b/node_modules/obsidian-calendar-ui/src/components/Nav.svelte
 @@ -1,27 +1,56 @@
@@ -10762,8 +10790,9 @@ index c0b8fbb..ce29c13 100644
 +  export let onClickYear: (date: Moment, isMetaPressed: boolean) => boolean;
 +  export let onClickQuarter: (date: Moment, isMetaPressed: boolean) => boolean;
    // Get the word 'Today' but localized to the current language
-   const todayDisplayStr = today.calendar().split(/\d|\s/)[0];
+-  const todayDisplayStr = today.calendar().split(/\d|\s/)[0];
 -
++  $: todayDisplayStr = today.calendar().split(/\d|\s/)[0];
    // eslint-disable-next-line @typescript-eslint/no-explicit-any
    let isMobile = (window.app as any).isMobile;
 +
@@ -10849,7 +10878,7 @@ index c0b8fbb..ce29c13 100644
  
    .reset-button {
 diff --git a/node_modules/obsidian-calendar-ui/src/components/WeekNum.svelte b/node_modules/obsidian-calendar-ui/src/components/WeekNum.svelte
-index 8e1d221..b6e1d47 100644
+index 8e1d221..e7ff570 100644
 --- a/node_modules/obsidian-calendar-ui/src/components/WeekNum.svelte
 +++ b/node_modules/obsidian-calendar-ui/src/components/WeekNum.svelte
 @@ -13,12 +13,13 @@
@@ -10878,7 +10907,15 @@ index 8e1d221..b6e1d47 100644
      <div
        class="{`week-num ${metadata.classes.join(' ')}`}"
        class:active="{selectedId === getDateUID(days[0], 'week')}"
-@@ -51,9 +52,12 @@
+@@ -39,6 +40,7 @@
+       on:contextmenu="{onContextMenu && ((e) => onContextMenu(days[0], e))}"
+       on:pointerover="{onHover &&
+         ((e) => onHover(startOfWeek, e.target, isMetaPressed(e)))}"
++      data-reviewed={metadata.dataAttributes?.["data-reviewed"]}
+     >
+       {weekNum}
+       <div class="dot-container">
+@@ -51,9 +53,12 @@
  </td>
  
  <style>
@@ -10892,7 +10929,7 @@ index 8e1d221..b6e1d47 100644
  
    .week-num {
      background-color: var(--color-background-weeknum);
-@@ -64,7 +68,9 @@
+@@ -64,7 +69,9 @@
      height: 100%;
      padding: 4px;
      text-align: center;
@@ -10903,7 +10940,7 @@ index 8e1d221..b6e1d47 100644
      vertical-align: baseline;
    }
  
-@@ -72,20 +78,12 @@
+@@ -72,20 +79,12 @@
      background-color: var(--interactive-hover);
    }
  
@@ -10963,3 +11000,24 @@ diff --git a/node_modules/obsidian-calendar-ui/src/components/MetadataResolver.s
 +</script>
 +
 +<slot metadata="{current}" />
+diff --git a/node_modules/obsidian-calendar-ui/src/components/Day.svelte b/node_modules/obsidian-calendar-ui/src/components/Day.svelte
+index b89f197..f550b2f 100644
+--- a/node_modules/obsidian-calendar-ui/src/components/Day.svelte
++++ b/node_modules/obsidian-calendar-ui/src/components/Day.svelte
+@@ -11,6 +11,7 @@
+
+   // Properties
+   export let date: Moment;
++  export let columnClass: string;
+   export let metadata: Promise<IDayMetadata> | null;
+   export let onHover: (
+     date: Moment,
+@@ -26,7 +27,7 @@
+   export let selectedId: string = null;
+ </script>
+
+-<td>
++<td class={columnClass}>
+   <MetadataResolver metadata="{metadata}" let:metadata>
+     <div
+       class="{`day ${metadata.classes.join(' ')}`}"

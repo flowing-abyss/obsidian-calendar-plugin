@@ -14,7 +14,7 @@
 
   let today: Moment;
 
-  $: today = getToday($settings);
+  $: today = applySettings($settings);
 
   export let displayedMonth: Moment = undefined;
   export let sources: ICalendarSource[];
@@ -49,8 +49,12 @@
     today = now;
   }
 
-  function getToday(settings: ISettings) {
-    configureGlobalMomentLocale(settings.localeOverride, settings.weekStart);
+  function applySettings(settings: ISettings) {
+    const locale = configureGlobalMomentLocale(settings.localeOverride, settings.weekStart);
+    // Moment can mutate the same locale object when the first weekday changes.
+    // Give the grid a fresh date without losing the month being browsed.
+    if (displayedMonth) displayedMonth = displayedMonth.clone().locale(locale);
+    activeFile.setFile(window.app.workspace.getActiveFile());
     dailyNotes.reindex();
     weeklyNotes.reindex();
     monthlyNotes.reindex();

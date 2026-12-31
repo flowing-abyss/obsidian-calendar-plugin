@@ -25,7 +25,7 @@ const { TFile } = require("obsidian");
 const Calendar = require("./main");
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-let view, events, file, app, checked, day, cells, heartbeat;
+let plugin, view, events, file, app, checked, day, cells, heartbeat;
 beforeEach(async () => {
   jest.spyOn(window, "setInterval").mockImplementation(fn => { heartbeat = fn; return 42; });
   window.moment = moment;
@@ -47,7 +47,7 @@ beforeEach(async () => {
     internalPlugins: { getPluginById: () => ({ instance: { options: { folder: "daily" } } }) },
     plugins: { getPlugin: () => null },
   };
-  const plugin = new Calendar(app);
+  plugin = new Calendar(app);
   await plugin.onload();
   view = plugin.createView(app);
   await view.onOpen();
@@ -155,6 +155,7 @@ test("period markers follow the visible year and update without reopening the ca
   events["periodic-notes:settings-updated"]();
   await settle();
   expect(markers()).toEqual([]);
+  app.vault.cachedRead.mockClear();
   for (const [folder, basename] of [["months", "2026-12"], ["quarters", "2026-Q2"], ["years", "2026"], ["quarters", "2027-Q1"]]) {
     const note = Object.assign(new TFile(), { basename, path: folder + "/" + basename + ".md" });
     notes.push(note);
@@ -162,6 +163,9 @@ test("period markers follow the visible year and update without reopening the ca
   }
   await settle();
   expect(markers()).toEqual(["Dec", "2026", "Q2"]);
+  events.changed(notes[0]);
+  await settle();
+  expect(app.vault.cachedRead).not.toHaveBeenCalled();
   expect(view.contentEl.querySelector(".quarter.active").textContent).toBe("Q4");
 
   const openFile = jest.fn();
@@ -174,7 +178,74 @@ test("period markers follow the visible year and update without reopening the ca
   view.contentEl.querySelector(".arrow.right").click();
   await settle();
   expect(markers()).toEqual(["Q1"]);
+  await plugin.writeOptions(() => ({ localeOverride: "ar" }));
+  await settle();
+  expect(markers()).toEqual(["Q1"]);
+  expect(view.contentEl.querySelector(".month").textContent).toBe(moment("2027-01-01").format("MMM"));
+  await plugin.writeOptions(() => ({ localeOverride: "en" }));
+  await settle();
   events.delete(notes.pop());
   await settle();
   expect(markers()).toEqual([]);
+});
+
+test.each([
+  ["monday", true, false, ["Sat"]],
+  ["sunday", true, true, ["Mon", "Sat"]],
+  ["saturday", false, false, ["Mon"]],
+])("weekend separators follow %s start and week column position", async (weekStart, showWeeklyNote, showWeeklyNoteRight, starts) => {
+  await plugin.writeOptions(() => ({ weekStart, showWeeklyNote, showWeeklyNoteRight }));
+  await settle();
+  const table = view.contentEl.querySelector("table");
+  const headers = Array.from(table.rows[0].cells);
+  const columns = Array.from(table.querySelectorAll("col"));
+  expect(columns).toHaveLength(showWeeklyNote ? 8 : 7);
+  expect(columns.findIndex(col => col.classList.contains("week-column"))).toBe(
+    showWeeklyNote ? (showWeeklyNoteRight ? 7 : 0) : -1
+  );
+  expect(headers.filter(el => el.classList.contains("group-start")).map(el => el.textContent)).toEqual(starts);
+  for (const [i, header] of headers.entries()) {
+    const weekend = ["Sat", "Sun"].includes(header.textContent);
+    expect(columns[i].classList.contains("weekend")).toBe(weekend);
+    expect(table.rows[1].cells[i].classList.contains("weekend")).toBe(weekend);
+  }
+});
+
+test("weekly review changes update the same week cell", async () => {
+  const weekly = { enabled: true, folder: "weeks", format: "gggg-[W]ww" };
+  const basename = moment().format(weekly.format);
+  const note = Object.assign(new TFile(), { basename, path: "weeks/" + basename + ".md" });
+  app.plugins.getPlugin = id => id === "periodic-notes" ? { settings: { weekly } } : null;
+  const original = app.vault.getAbstractFileByPath;
+  app.vault.getAbstractFileByPath = folder => folder === "weeks" ? [note] : original(folder);
+  events.create(note);
+  await settle();
+  const week = day.closest("tr").querySelector(".week-num");
+  expect(week.dataset.reviewed).toBe("false");
+  checked = true;
+  events.changed(note);
+  await settle();
+  expect(week.dataset.reviewed).toBe("true");
+  expect(day.closest("tr").querySelector(".week-num")).toBe(week);
+});
+
+test.each(["append", "replace"])("external sources still receive monthly changes (%s)", async mode => {
+  const monthly = { enabled: true, folder: "months", format: "YYYY-MM" };
+  app.plugins.getPlugin = id => id === "periodic-notes" ? { settings: { monthly } } : null;
+  const source = {
+    getDailyMetadata: jest.fn(async () => ({ dots: [] })),
+    getWeeklyMetadata: async () => ({ dots: [] }),
+  };
+  await view.onClose();
+  app.workspace.trigger.mockImplementation((name, sources) => {
+    if (name !== "calendar:open") return;
+    if (mode === "replace") sources.splice(-1, 1, source);
+    else sources.push(source);
+  });
+  await view.onOpen();
+  await settle();
+  source.getDailyMetadata.mockClear();
+  events.changed({ path: "months/2026-12.md" });
+  await settle();
+  expect(source.getDailyMetadata).toHaveBeenCalled();
 });

@@ -43,9 +43,13 @@ import {
   yearlyNotes,
 } from "./ui/stores";
 
-const periods = [
+const gridPeriods = [
   ["day", getDailyNoteSettings, dailyNotes],
   ["week", getWeeklyNoteSettings, weeklyNotes],
+] as const;
+
+const periods = [
+  ...gridPeriods,
   ["month", getMonthlyNoteSettings, monthlyNotes],
   ["quarter", getQuarterlyNoteSettings, quarterlyNotes],
   ["year", getYearlyNoteSettings, yearlyNotes],
@@ -66,6 +70,7 @@ function matchesPeriod(
 
 export default class CalendarView extends ItemView {
   private calendar: Calendar;
+  private hasExternalSources = false;
   private get settings(): ISettings {
     return get(settings);
   }
@@ -141,9 +146,10 @@ export default class CalendarView extends ItemView {
       wordCountSource,
       tasksSource,
     ];
+    const builtIns = new Set(sources);
     this.app.workspace.trigger(TRIGGER_ON_OPEN, sources);
+    this.hasExternalSources = sources.some(source => !builtIns.has(source));
 
-    this.updateActiveFile();
     this.calendar = new Calendar({
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       target: (this as any).contentEl,
@@ -328,18 +334,22 @@ export default class CalendarView extends ItemView {
     if (!this.calendar || !this.app.workspace.layoutReady) return;
 
     const isFolder = !(file instanceof TFile);
-    let changed = false;
+    let refreshGrid = false;
     for (const entry of periods) {
       if (
         matchesPeriod(entry, file.path, isFolder) ||
         (oldPath && matchesPeriod(entry, oldPath, isFolder))
       ) {
-        const [, , store] = entry;
+        const [period, , store] = entry;
         store.reindex();
-        changed = true;
+        // Header markers subscribe to their own stores. External sources
+        // may also use these files to compute daily or weekly markers.
+        if (period === "day" || period === "week" || this.hasExternalSources) {
+          refreshGrid = true;
+        }
       }
     }
-    if (changed) {
+    if (refreshGrid) {
       this.updateActiveFile();
       this.calendar.tick();
     }
@@ -347,7 +357,8 @@ export default class CalendarView extends ItemView {
 
   private onFileModified(file: TFile): void {
     if (!this.calendar || !this.app.workspace.layoutReady) return;
-    if (periods.some((entry) => matchesPeriod(entry, file.path))) {
+    const watched = this.hasExternalSources ? periods : gridPeriods;
+    if (watched.some((entry) => matchesPeriod(entry, file.path))) {
       this.calendar.tick();
     }
   }

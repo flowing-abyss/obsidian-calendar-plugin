@@ -14,6 +14,9 @@
 #calendar-container {
   container-type: inline-size;
   padding-inline: 0;
+  font-size: calc(var(--font-ui-small, 14px) * 1.05);
+  font-weight: 500;
+  line-height: 1.3;
 }
 
 #calendar-container .nav {
@@ -134,12 +137,28 @@
   table-layout: fixed;
 }
 
-#calendar-container .calendar th.week-column {
-  width: 3.3em;
+#calendar-container .calendar col.week-column {
+  width: 2em;
 }
 
-:where(#calendar-container) .grid-right + td {
-  padding-inline-start: 4px;
+#calendar-container .calendar th.weekend {
+  color: var(--text-normal);
+}
+
+#calendar-container .calendar .group-start {
+  box-shadow: inset 1px 0 var(--background-modifier-border);
+}
+
+#calendar-container .calendar td.group-start,
+#calendar-container .calendar .grid-right + td,
+#calendar-container .calendar .grid-left {
+  padding-left: 4px;
+}
+
+#calendar-container .calendar td.group-end,
+#calendar-container .calendar .grid-right,
+#calendar-container .calendar.weeks-right td:nth-last-child(2) {
+  padding-right: 4px;
 }
 
 #calendar-container .calendar th {
@@ -164,12 +183,12 @@
 }
 
 /* Pending notes have a leading edge. Reviewed notes have a check instead. */
-:where(#calendar-container) [data-reviewed="false"] {
-  --review-edge: color-mix(in srgb, var(--text-error) 78%, var(--text-muted));
+#calendar-container [data-reviewed="false"] {
+  --review-edge: var(--calendar-pending, color-mix(in srgb, var(--text-error) 78%, var(--text-muted)));
 }
 
-:where(#calendar-container) [data-reviewed="true"] {
-  --review-edge: color-mix(in srgb, var(--text-success) 78%, var(--text-muted));
+#calendar-container [data-reviewed="true"] {
+  --review-edge: var(--calendar-reviewed, color-mix(in srgb, var(--text-success, var(--color-green)) 78%, var(--text-muted)));
 }
 
 #calendar-container [data-reviewed] {
@@ -207,19 +226,25 @@
   }
 }
 
-#calendar-container .day.today {
+#calendar-container .day.today,
+#calendar-container :is(.day, .week-num):hover {
   font-weight: var(--font-bold);
 }
 
-/* Extend the status colour around the open note without tinting the cell. */
-#calendar-container :where(.day, .week-num):is(.active, :active) {
-  --color-dot: var(--review-edge, var(--text-muted));
+#calendar-container :is(.day, .week-num):hover {
   background-color: transparent;
-  color: var(--text-normal);
-  box-shadow: inset 0 0 0 1px var(--review-edge, var(--text-muted));
+  color: var(--calendar-highlight, var(--text-normal));
 }
 
-#calendar-container .day.today:is(.active, :active) {
+/* Extend the status colour around the open note without tinting the cell. */
+#calendar-container :is(.day, .week-num):is(.active, :active) {
+  --color-dot: var(--review-edge, var(--text-muted));
+  background-color: transparent;
+  color: var(--calendar-highlight, var(--text-normal));
+  box-shadow: inset 0 0 0 1px var(--review-edge, var(--calendar-selection-border, var(--text-muted)));
+}
+
+#calendar-container .day.today:is(.active, :active, :hover) {
   color: var(--color-text-today);
 }
 
