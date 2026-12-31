@@ -10,44 +10,116 @@
   margin: 0;
 }
 
-/* Keep the compact navigation local to Calendar. */
+/* Keep the three controls independent of the width of the month name. */
+#calendar-container {
+  container-type: inline-size;
+  padding-inline: 0;
+}
+
 #calendar-container .nav {
-  margin-block: 0.6em;
-  flex-wrap: wrap;
-}
-
-#calendar-container .title-container {
-  flex-direction: row;
-  justify-content: center;
+  margin-block: 0.55em 0.65em;
+  padding-inline: 0.5em;
+  justify-content: space-between;
+  gap: 0.35em;
   white-space: nowrap;
+  font-size: clamp(12px, 6cqi, 0.875em);
+  font-variant-numeric: tabular-nums;
 }
 
-#calendar-container .title-container .title {
+#calendar-container .nav .title,
+#calendar-container .nav .quarters {
+  display: flex;
+  align-items: stretch;
   margin: 0;
+  padding: 0;
 }
 
-#calendar-container .month,
-#calendar-container .year {
-  font-size: 0.9em;
+#calendar-container .nav .title {
+  gap: 0.25em;
+  font-size: 1.3em;
+  line-height: 1.45;
 }
 
-#calendar-container .quarters {
-  margin-top: 0;
-  font-size: 1.2em;
-  line-height: 1.3;
+#calendar-container .nav .quarters {
+  align-self: stretch;
+  font-size: 0.82em;
 }
 
-#calendar-container .quarters::before {
+#calendar-container .nav .quarter {
+  margin: 0;
+  width: 2.15em;
+  justify-content: center;
+  font-size: inherit;
+}
+
+#calendar-container .nav :is(.month, .year, .quarter) {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+#calendar-container .nav :is(.month, .year, .quarter):hover {
+  color: var(--text-accent-hover);
+}
+
+/* Mark existing notes without moving the label or changing the row height. */
+#calendar-container .nav .has-note::after {
   content: "";
-  width: 1px;
-  height: 1.3em;
-  background: var(--text-faint);
-  margin-inline: 5px 2px;
-  opacity: 0.5;
+  position: absolute;
+  bottom: -3px;
+  left: 50%;
+  margin-left: -2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background-color: currentColor;
 }
 
-#calendar-container .quarter {
-  margin-inline: 3px;
+#calendar-container .nav .arrow {
+  width: 1.6em;
+  height: 1.8em;
+}
+
+#calendar-container .nav .arrow svg {
+  height: 1em;
+  width: 1em;
+}
+
+#calendar-container .reset-button {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  letter-spacing: 0.07em;
+}
+
+@container (max-width: 18em) {
+  #calendar-container .nav {
+    flex-wrap: wrap;
+  }
+
+  #calendar-container .nav .quarters {
+    order: 1;
+    flex-basis: 100%;
+    gap: 0.75em;
+    min-height: 2em;
+  }
+}
+
+#calendar-container table.calendar {
+  table-layout: fixed;
+}
+
+#calendar-container .calendar th.week-column {
+  width: 3.3em;
+}
+
+:where(#calendar-container) .grid-right + td {
+  padding-inline-start: 4px;
+}
+
+#calendar-container .calendar th {
+  padding-inline: 0;
 }
 
 /* Reserve the marker row even when a week's metadata is still loading. */
@@ -58,12 +130,43 @@
   line-height: 6px;
 }
 
-/* A border would change the selected row's height. */
+#calendar-container .dot-container {
+  flex-wrap: nowrap;
+}
+
+#calendar-container .dot-container :is(.dot, .hollow) {
+  min-width: 0;
+  margin-inline: 0;
+}
+
+/* An inset edge keeps review state visible without resizing the cell. */
+:where(#calendar-container) [data-reviewed="false"] {
+  box-shadow:
+    inset 2px 0 color-mix(in srgb, var(--text-error) 78%, var(--text-muted)),
+    inset 0 0 0 1px var(--background-modifier-border);
+}
+
+:where(#calendar-container) [data-reviewed="true"] {
+  --color-dot: var(--text-success);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-success) 55%, transparent);
+}
+
+#calendar-container .day.today {
+  font-weight: var(--font-bold);
+}
+
 #calendar-container .day.active,
 #calendar-container .week-num.active {
   background-color: transparent;
   color: var(--text-accent);
-  outline: 1px solid currentColor;
+  --color-dot: var(--text-accent);
+  box-shadow: inset 0 0 0 1px var(--text-accent);
+}
+
+#calendar-container .active[data-reviewed="false"] {
+  box-shadow:
+    inset 2px 0 var(--text-accent),
+    inset 0 0 0 1px var(--text-accent);
 }
 
 #calendar-container .active .dot {

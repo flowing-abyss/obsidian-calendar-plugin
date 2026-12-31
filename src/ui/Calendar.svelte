@@ -6,6 +6,7 @@
   // Compile the patched Svelte source, not the prebuilt UI with an empty pending slot.
   import CalendarBase from "obsidian-calendar-ui/src/components/Calendar.svelte";
   import { configureGlobalMomentLocale } from "obsidian-calendar-ui/src/localization";
+  import { getMonthlyNote, getQuarterlyNote, getYearlyNote } from "obsidian-daily-notes-interface";
   import { onDestroy } from "svelte";
 
   import type { ISettings } from "src/settings";
@@ -15,7 +16,7 @@
 
   $: today = getToday($settings);
 
-  export let displayedMonth: Moment = today;
+  export let displayedMonth: Moment = undefined;
   export let sources: ICalendarSource[];
   export let onHoverDay: (date: Moment, targetEl: EventTarget) => boolean;
   export let onHoverWeek: (date: Moment, targetEl: EventTarget) => boolean;
@@ -27,6 +28,18 @@
  
   export let onContextMenuDay: (date: Moment, event: MouseEvent) => boolean;
   export let onContextMenuWeek: (date: Moment, event: MouseEvent) => boolean;
+
+  // The child binds displayedMonth after its first render. Use the existing note indexes.
+  $: month = displayedMonth ?? today;
+  $: periodNotes = {
+    month: !!getMonthlyNote(month, $monthlyNotes),
+    year: !!getYearlyNote(month, $yearlyNotes),
+    quarters: $settings.showQuarter
+      ? [1, 2, 3, 4].map((q) =>
+          !!getQuarterlyNote(month.clone().quarter(q), $quarterlyNotes)
+        )
+      : [],
+  };
 
   export function tick() {
     const now = window.moment();
@@ -58,6 +71,7 @@
 
 <CalendarBase
   {sources}
+  {periodNotes}
   {today}
   {onHoverDay}
   {onHoverWeek}

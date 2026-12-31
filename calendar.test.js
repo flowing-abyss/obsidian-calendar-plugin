@@ -10,7 +10,7 @@ jest.mock("obsidian", () => {
     registerView(_, factory) { this.createView = factory; }
     addCommand() {}
     addSettingTab() {}
-    loadData() { return { showWeeklyNote: true, weekStart: "monday" }; }
+    loadData() { return { showWeeklyNote: true, showQuarter: true, weekStart: "monday" }; }
     saveData() {}
   }
   return {
@@ -137,4 +137,44 @@ test.each(["Default", { id: "Default" }])("legacy settings and calendar sets wit
   events["periodic-notes:settings-updated"]();
   await settle();
   expect(day.classList.contains("has-note")).toBe(true);
+});
+
+test("period markers follow the visible year and update without reopening the calendar", async () => {
+  const settings = {
+    monthly: { enabled: true, folder: "months", format: "YYYY-MM" },
+    quarterly: { enabled: true, folder: "quarters", format: "YYYY-[Q]Q" },
+    yearly: { enabled: true, folder: "years", format: "YYYY" },
+  };
+  const notes = [];
+  app.plugins.getPlugin = id => id === "periodic-notes" ? { settings } : null;
+  const original = app.vault.getAbstractFileByPath;
+  app.vault.getAbstractFileByPath = folder => [
+    ...original(folder), ...notes.filter(n => n.path.startsWith(folder + "/")),
+  ];
+  const markers = () => Array.from(view.contentEl.querySelectorAll(".nav .has-note"), el => el.textContent);
+  events["periodic-notes:settings-updated"]();
+  await settle();
+  expect(markers()).toEqual([]);
+  for (const [folder, basename] of [["months", "2026-12"], ["quarters", "2026-Q2"], ["years", "2026"], ["quarters", "2027-Q1"]]) {
+    const note = Object.assign(new TFile(), { basename, path: folder + "/" + basename + ".md" });
+    notes.push(note);
+    events.create(note);
+  }
+  await settle();
+  expect(markers()).toEqual(["Dec", "2026", "Q2"]);
+  expect(view.contentEl.querySelector(".quarter.active").textContent).toBe("Q4");
+
+  const openFile = jest.fn();
+  app.workspace.getUnpinnedLeaf = () => ({ openFile });
+  app.workspace.setActiveLeaf = jest.fn();
+  view.contentEl.querySelectorAll(".nav .has-note").forEach(el => el.click());
+  await settle();
+  expect(openFile.mock.calls.map(([note]) => note.basename)).toEqual(["2026-12", "2026", "2026-Q2"]);
+
+  view.contentEl.querySelector(".arrow.right").click();
+  await settle();
+  expect(markers()).toEqual(["Q1"]);
+  events.delete(notes.pop());
+  await settle();
+  expect(markers()).toEqual([]);
 });
