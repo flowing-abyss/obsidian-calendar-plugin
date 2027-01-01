@@ -11001,7 +11001,7 @@ diff --git a/node_modules/obsidian-calendar-ui/src/components/MetadataResolver.s
 +
 +<slot metadata="{current}" />
 diff --git a/node_modules/obsidian-calendar-ui/src/components/Day.svelte b/node_modules/obsidian-calendar-ui/src/components/Day.svelte
-index b89f197..f550b2f 100644
+index b89f197..7d8adeb 100644
 --- a/node_modules/obsidian-calendar-ui/src/components/Day.svelte
 +++ b/node_modules/obsidian-calendar-ui/src/components/Day.svelte
 @@ -11,6 +11,7 @@
@@ -11021,3 +11021,12 @@ index b89f197..f550b2f 100644
    <MetadataResolver metadata="{metadata}" let:metadata>
      <div
        class="{`day ${metadata.classes.join(' ')}`}"
+@@ -39,7 +40,7 @@
+         ((e) => onHover(date, e.target, isMetaPressed(e)))}"
+       {...metadata.dataAttributes || {}}
+     >
+-      {date.format("D")}
++      <span class="day-number">{date.format("D")}</span>
+       <div class="dot-container">
+         {#each metadata.dots as dot}
+           <Dot {...dot} />

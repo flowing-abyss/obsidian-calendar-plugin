@@ -106,12 +106,17 @@ test("moving a dated note out of the configured folder clears its marker", async
 });
 
 test("midnight follows the current month across the year boundary", async () => {
+  const todayNumbers = () => Array.from(
+    view.contentEl.querySelectorAll(".day.today > .day-number"),
+    el => el.textContent
+  );
+  expect(todayNumbers()).toEqual(["31"]);
   moment.now = () => +new Date(2027, 0, 1);
   heartbeat();
   await settle();
   expect(view.contentEl.querySelector(".month").textContent).toBe("Jan");
   expect(view.contentEl.querySelector(".year").textContent).toBe("2027");
-  expect(view.contentEl.querySelector(".day.today").textContent.trim()).toBe("1");
+  expect(todayNumbers()).toEqual(["1"]);
 });
 
 test("midnight does not move a user browsing an earlier month", async () => {

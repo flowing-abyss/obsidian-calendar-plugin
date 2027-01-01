@@ -226,6 +226,29 @@
   }
 }
 
+#calendar-container .day-number {
+  pointer-events: none;
+}
+
+/* Keep today's circle inside the number row, clear of the note markers. */
+#calendar-container .day.today > .day-number {
+  display: block;
+  width: 1.4em;
+  line-height: 1.4;
+  margin: -0.1em calc(50% - 0.7em) 0;
+  border-radius: 50%;
+  background-color: var(--color-text-today);
+  color: var(--text-on-accent);
+}
+
+#calendar-container .day.today[data-reviewed]::after {
+  width: min(18%, 8px);
+}
+
+#calendar-container .day.today.adjacent-month {
+  opacity: 1;
+}
+
 #calendar-container .day.today,
 #calendar-container :is(.day, .week-num):hover {
   font-weight: var(--font-bold);
